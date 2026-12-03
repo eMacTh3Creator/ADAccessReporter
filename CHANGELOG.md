@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.0
+
+- Scan a root and up to two subfolder levels in one pass. Root only remains the default.
+- Export one summary row per path, or detailed permission rows grouped by folder.
+- See explicit, inherited, and deny rule counts and blocked inheritance without expanding groups.
+- Keep unreadable paths, skipped child reparse points and filtered folders visible in the reports.
+
 ## v1.0.1
 
 - Fixed Folder Rights layout clipping at normal and minimum window sizes.

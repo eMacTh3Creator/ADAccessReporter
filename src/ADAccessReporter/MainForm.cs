@@ -42,6 +42,8 @@ public sealed class MainForm : Form
     private readonly DataGridView _comparisonGrid = new();
 
     private readonly TextBox _folderPathInput = new();
+    private readonly ComboBox _folderDepth = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _folderReport = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox _folderDomainInput = new();
     private readonly CheckBox _expandAclGroupsCheck = new();
     private readonly CheckBox _includeInheritedCheck = new();
@@ -60,6 +62,7 @@ public sealed class MainForm : Form
     private DataTable _membersTable = new();
     private DataTable _comparisonTable = new();
     private DataTable _folderTable = new();
+    private DataTable _summaryTable = new();
 
     public MainForm()
     {
@@ -295,26 +298,34 @@ public sealed class MainForm : Form
         var pathPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            RowCount = 4,
+            RowCount = 6,
             Padding = new Padding(0, 0, 26, 18),
             BackColor = Color.White
         };
         pathPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         pathPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        pathPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        pathPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        pathPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        pathPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         pathPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         pathPanel.Controls.Add(MakeLabel("Folder or file path"), 0, 0);
         _folderPathInput.Dock = DockStyle.Fill;
         _folderPathInput.PlaceholderText = @"\\server\share\folder";
         ConfigureTextBox(_folderPathInput);
         pathPanel.Controls.Add(_folderPathInput, 0, 1);
-        var note = MakeLabel("Reports NTFS permissions visible from this path. Share-level permissions are separate.");
+        pathPanel.Controls.Add(MakeLabel("Scan depth"), 0, 2);
+        _folderDepth.Items.AddRange(new[] { "Root only", "Root + 1 level", "Root + 2 levels" });
+        _folderDepth.AccessibleName = "Scan depth";
+        _folderDepth.SelectedIndex = 0;
+        _folderDepth.Dock = DockStyle.Top;
+        pathPanel.Controls.Add(_folderDepth, 0, 3);
+        var note = MakeLabel("NTFS rules only; excludes share permissions.");
         note.ForeColor = MutedColor;
-        pathPanel.Controls.Add(note, 0, 2);
+        pathPanel.Controls.Add(note, 0, 4);
         _folderStatus.Dock = DockStyle.Fill;
         _folderStatus.ForeColor = MutedColor;
         _folderStatus.TextAlign = ContentAlignment.BottomLeft;
-        pathPanel.Controls.Add(_folderStatus, 0, 3);
+        pathPanel.Controls.Add(_folderStatus, 0, 5);
 
         var optionPanel = new TableLayoutPanel
         {
@@ -375,8 +386,19 @@ public sealed class MainForm : Form
         top.Controls.Add(buttonPanel, 2, 0);
 
         ConfigureGrid(_folderGrid);
+        layout.RowCount = 3;
+        layout.RowStyles.Insert(1, new RowStyle(SizeType.AutoSize));
+        var reportBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
+        reportBar.Controls.Add(new Label { Text = "Report", AutoSize = true, Anchor = AnchorStyles.Left });
+        _folderReport.Items.AddRange(new[] { "Permission details", "Folder summary" });
+        _folderReport.AccessibleName = "Report to view and export";
+        _folderReport.Width = 200;
+        _folderReport.SelectedIndex = 0;
+        _folderReport.SelectedIndexChanged += (_, _) => _folderGrid.DataSource = SelectedFolderTable;
+        reportBar.Controls.Add(_folderReport);
         layout.Controls.Add(top, 0, 0);
-        layout.Controls.Add(_folderGrid, 0, 1);
+        layout.Controls.Add(reportBar, 0, 1);
+        layout.Controls.Add(_folderGrid, 0, 2);
         page.Controls.Add(CreateSurface(layout));
         return page;
     }
@@ -451,6 +473,7 @@ public sealed class MainForm : Form
             var options = new FolderRightsOptions
             {
                 DomainOrServer = _folderDomainInput.Text.Trim(),
+                MaxDepth = _folderDepth.SelectedIndex,
                 ExpandAdGroups = _expandAclGroupsCheck.Checked,
                 IncludeInherited = _includeInheritedCheck.Checked,
                 IncludeDenyEntries = _includeDenyCheck.Checked,
@@ -458,14 +481,19 @@ public sealed class MainForm : Form
             };
 
             var progress = new Progress<string>(AppendLog);
-            var records = await _folderAclService.GetRightsAsync(path, options, progress, CancellationToken.None);
-            _folderTable = BuildFolderTable(records);
-            _folderGrid.DataSource = _folderTable;
-            _folderStatus.Text = $"{records.Count:N0} permission row(s)";
-            AppendLog($"Folder rights scan complete: {records.Count:N0} row(s).");
+            var folders = await _folderAclService.GetRightsAsync(path, options, progress, CancellationToken.None);
+            (_folderTable, _summaryTable) = FolderReport.Build(folders);
+            _folderGrid.DataSource = SelectedFolderTable;
+            var issues = folders.Count(f => f.Issues.Count != 0);
+            _folderStatus.Text = $"{folders.Count:N0} paths | {issues:N0} with issues";
+            AppendLog($"Folder rights scan complete: {_folderStatus.Text}.");
         }
         catch (Exception ex)
         {
+            _folderGrid.DataSource = null;
+            _folderTable = new();
+            _summaryTable = new();
+            _folderStatus.Text = "Scan failed";
             MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             AppendLog($"Folder rights scan failed: {ex.Message}");
         }
@@ -502,7 +530,7 @@ public sealed class MainForm : Form
 
     private void ExportFolderButton_Click(object? sender, EventArgs e)
     {
-        ExportTable(_folderTable, "folder-rights.csv");
+        ExportTable(SelectedFolderTable, _folderReport.SelectedIndex == 1 ? "folder-summary.csv" : "folder-rights.csv");
     }
 
     private void ExportTable(DataTable table, string defaultFileName)
@@ -636,51 +664,8 @@ public sealed class MainForm : Form
         return table;
     }
 
-    private static DataTable BuildFolderTable(IEnumerable<FolderRightsRecord> records)
-    {
-        var table = new DataTable("Folder rights");
-        AddColumns(
-            table,
-            "Path",
-            "Entry Kind",
-            "Identity",
-            "Principal Type",
-            "Access Type",
-            "Rights",
-            "Is Inherited",
-            "Inheritance",
-            "Propagation",
-            "Expanded User",
-            "Expanded SAM",
-            "Expanded Display Name",
-            "Expanded Email",
-            "Expanded UPN",
-            "Expanded SID",
-            "Notes");
+    private DataTable SelectedFolderTable => _folderReport.SelectedIndex == 1 ? _summaryTable : _folderTable;
 
-        foreach (var record in records.OrderBy(r => r.Identity).ThenBy(r => r.EntryKind).ThenBy(r => r.ExpandedDisplayName))
-        {
-            table.Rows.Add(
-                record.Path,
-                record.EntryKind,
-                record.Identity,
-                record.PrincipalType,
-                record.AccessType,
-                record.Rights,
-                record.IsInherited,
-                record.Inheritance,
-                record.Propagation,
-                record.ExpandedUserName,
-                record.ExpandedSamAccountName,
-                record.ExpandedDisplayName,
-                record.ExpandedEmail,
-                record.ExpandedUserPrincipalName,
-                record.ExpandedSid,
-                record.Notes);
-        }
-
-        return table;
-    }
 
     private static string GetComparisonStatus(int presentCount, int groupCount, IReadOnlyCollection<string> presentGroups)
     {

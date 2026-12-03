@@ -9,6 +9,7 @@ public sealed class GroupLookupOptions
 
 public sealed class FolderRightsOptions
 {
+    public int MaxDepth { get; set; }
     public string DomainOrServer { get; set; } = string.Empty;
     public bool ExpandAdGroups { get; set; } = true;
     public bool IncludeInherited { get; set; } = true;
@@ -49,4 +50,17 @@ public sealed class FolderRightsRecord
     public string ExpandedUserPrincipalName { get; set; } = string.Empty;
     public string ExpandedSid { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
+}
+
+public sealed class FolderAudit
+{
+    public required string Path { get; init; }
+    public required string Folder { get; init; }
+    public required int Depth { get; init; }
+    public string ParentInheritance { get; set; } = "Unknown";
+    public int? ExplicitRules { get; set; }
+    public int? InheritedRules { get; set; }
+    public int? DenyRules { get; set; }
+    public List<FolderRightsRecord> Entries { get; } = new();
+    public List<string> Issues { get; } = new();
 }

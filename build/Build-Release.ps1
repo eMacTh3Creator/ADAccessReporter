@@ -8,7 +8,7 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
-$Version = '1.0.1'
+$Version = '1.1.0'
 $ReleaseTag = "v$Version"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $projectPath = Join-Path $repoRoot 'src\ADAccessReporter\ADAccessReporter.csproj'
@@ -77,7 +77,8 @@ $readmeText = @(
     $runtimeNote,
     '',
     'Use the AD Groups tab for membership comparison.',
-    'Use the Folder Rights tab for local, file, or UNC NTFS permission reports.',
+    'Use Folder Rights to scan the root plus up to two subfolder levels.',
+    'Select Folder summary or Permission details before exporting to CSV.',
     ''
 )
 Set-Content -LiteralPath (Join-Path $releaseDir 'README.txt') -Value $readmeText -Encoding ASCII

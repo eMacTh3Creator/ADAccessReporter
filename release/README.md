@@ -10,7 +10,7 @@
   <a href="https://github.com/eMacTh3Creator/ADAccessReporter/releases/latest">Latest release</a>
 </p>
 
-Windows desktop utility for Active Directory group reporting, group-to-group comparison, and folder permission exports.
+List users in Active Directory groups, compare membership, and export the results to CSV. You can also report NTFS permissions on folders and network shares.
 
 ## What it does
 
@@ -33,17 +33,34 @@ The app uses your current Windows credentials. If needed, enter a domain or doma
 
 ## Quick start
 
-1. Download `ADAccessReporter-v1.0.1-win-x64.exe` from the release folder or GitHub release.
+1. Download `ADAccessReporter-v1.1.0-win-x64.exe` from the [GitHub release](https://github.com/eMacTh3Creator/ADAccessReporter/releases/tag/v1.1.0).
 2. Open the app on a domain-joined or domain-connected Windows machine.
 3. Enter one AD group per line and click **Load Groups**.
 4. Review the **Members** and **Comparison** tabs.
 5. Use the export buttons to save CSV files.
 
-For folder permissions, paste a path like `\\server\share\folder`, choose whether to expand AD groups in the ACL, and click **Scan Rights**.
+## Audit a share or home-drive root
+
+1. In **Folder Rights**, enter the root once, for example `\\server\home$`.
+2. Choose **Root + 1 level** for one folder per user or department. Choose **Root + 2 levels** to include their immediate subfolders too. Files below the root are not scanned.
+3. Click **Scan Rights**. Choose **Folder summary** for one row per path, with explicit, inherited, and deny rule counts. The counts include all rules regardless of detail filters. Look for **Blocked** parent inheritance and explicit rules to review; neither proves the access is inappropriate.
+4. Choose **Permission details** for the identities, rights, allow/deny, rule source, and optional expanded group members, grouped by folder. **Export Rights CSV** saves whichever report is selected.
+
+The relative folder `.` is the root. Both reports include full paths. Scan notes identify unreadable paths, incomplete enumeration, and skipped child reparse points (such as junctions). Folders hidden from your Windows account by access-based enumeration may not appear at all.
 
 ## Important note about share permissions
 
 The folder scanner reports NTFS permissions visible from the selected path. Windows share-level permissions are separate from NTFS ACLs and usually require server-side administrative tooling to inspect.
+
+These are assigned rules, not a calculation of a particular user's effective access.
+
+## Verify a download
+
+This release is unsigned. Keep browser and antivirus protections enabled. If Chrome offers a scan, use it; do not run a download flagged as malicious. For an integrity check, compare the output below with the EXE entry in the same release's `checksums.txt`. A matching hash confirms the file matches the published build, not that it is safe.
+
+```powershell
+Get-FileHash .\ADAccessReporter-v1.1.0-win-x64.exe -Algorithm SHA256
+```
 
 ## Build
 
@@ -53,8 +70,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build\Build-Release.ps
 
 Artifacts are written to `release\`:
 
-- `ADAccessReporter-v1.0.1-win-x64.exe`
-- `ADAccessReporter-v1.0.1-portable.zip`
+- `ADAccessReporter-v1.1.0-win-x64.exe`
+- `ADAccessReporter-v1.1.0-portable.zip`
 - `latest.json`
 - `checksums.txt`
 
